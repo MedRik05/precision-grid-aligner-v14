@@ -91,6 +91,9 @@ function toggleWizard() {
 function openWizard() {
   if (!game.user?.isGM) return notify("warn", "PGA.Notifications.GMOnly");
   if (!canvas?.ready || !canvas?.scene) return notify("warn", "PGA.Notifications.NoScene");
+  if (game.release?.generation >= 14 && !canvas?.level) {
+    return notify("warn", "PGA.Notifications.NoScene");
+  }
 
   closeWizard();
   initializeStateFromScene();
@@ -163,15 +166,20 @@ function gridTypeForKind(kind) {
 }
 
 function createGrid(kind, size, distance = state.measurement) {
-  const source = foundry.utils.deepClone(canvas.scene._source.grid ?? {});
   const type = gridTypeForKind(kind);
   const config = {
-    ...source,
     type,
     size,
     distance,
     units: "ft"
   };
+
+  // HexagonalGrid determines its orientation from columns/even, not type.
+  // The chosen type is still stored on the Scene when Apply is pressed.
+  if (kind === "hex-horizontal" || kind === "hex-vertical") {
+    config.columns = kind === "hex-horizontal";
+    config.even = false;
+  }
 
   try {
     if (kind === "square") return new foundry.grid.SquareGrid(config);
@@ -203,11 +211,12 @@ function referenceDelta(kind, size) {
     }
   }
 
+  // Foundry v12+ defines hex size as the short diagonal.
   if (kind === "hex-horizontal") {
-    return { x: size * 2.25, y: size * 3 * Math.sqrt(3) / 2 };
+    return { x: size * 3 * Math.sqrt(3) / 2, y: size * 3.5 };
   }
   if (kind === "hex-vertical") {
-    return { x: size * 3 * Math.sqrt(3) / 2, y: size * 2.25 };
+    return { x: size * 3.5, y: size * 3 * Math.sqrt(3) / 2 };
   }
   return { x: size * 3, y: size * 3 };
 }
@@ -705,8 +714,9 @@ async function applyAlignment() {
     return notify("error", "PGA.Notifications.InvalidGridSize");
   }
 
-  const currentWidth = Number(scene.width ?? scene._source.width);
-  const currentHeight = Number(scene.height ?? scene._source.height);
+  const sceneData = scene.toObject();
+  const currentWidth = Number(sceneData.width);
+  const currentHeight = Number(sceneData.height);
   if (!(currentWidth > 0) || !(currentHeight > 0)) {
     return notify("error", "PGA.Notifications.InvalidGridSize");
   }
@@ -717,10 +727,11 @@ async function applyAlignment() {
     y: Math.sign(selectedDelta.y || 1) * Math.abs(targetMagnitude.y)
   };
 
-  // Estimate the required rendered background size from the current displayed
-  // texture. The scene itself is then rounded to dimensions which contain only
-  // complete grid cells. Any remaining difference is represented by the
-  // background texture scale instead of by canvas padding or partial cells.
+  // In Foundry v14 the background media belongs to a Level and its texture
+  // schema no longer exposes the v13 Scene.background scale/offset fields.
+  // Scene width/height control the rendered map dimensions, while shiftX/Y
+  // control the background offset relative to the grid. Use those supported
+  // Scene fields as the persistent transform instead.
   const currentBackgroundSpan = getBackgroundWorldSpan() ?? {
     width: currentWidth,
     height: currentHeight
@@ -733,52 +744,96 @@ async function applyAlignment() {
     1,
     currentBackgroundSpan.height * Math.abs(targetDelta.y / selectedDelta.y)
   );
-  const wholeScene = wholeGridSceneDimensions(
-    finalGrid,
-    desiredBackgroundWidth,
-    desiredBackgroundHeight
-  );
-
   const update = {
-    width: wholeScene.width,
-    height: wholeScene.height,
+    width: Math.max(1, desiredBackgroundWidth),
+    height: Math.max(1, desiredBackgroundHeight),
     padding: 0,
+    shiftX: 0,
+    shiftY: 0,
     "grid.type": type,
     "grid.size": nativeSize,
     "grid.distance": finalDistance,
     "grid.units": "ft",
-    "background.fit": "fill",
-    "background.scaleX": desiredBackgroundWidth / wholeScene.width,
-    "background.scaleY": desiredBackgroundHeight / wholeScene.height,
-    "background.offsetX": 0,
-    "background.offsetY": 0,
     [`flags.${MODULE_ID}.gridKind`]: state.kind,
     [`flags.${MODULE_ID}.majorMeasurement`]: measurement,
     [`flags.${MODULE_ID}.splitIntoFive`]: Boolean(state.split)
   };
 
   closeWizard();
+  let sceneUpdated = false;
   try {
     await scene.update(update);
-    await calibrateBackgroundToAnchors(
+    sceneUpdated = true;
+    const calibrated = await calibrateBackgroundToAnchors(
       scene,
+      canvas.level?.id ?? null,
       firstImagePoint,
       secondImagePoint,
       targetDelta
     );
+    if (!calibrated) {
+      notify("warn", "PGA.Notifications.CalibrationFailed");
+      return;
+    }
     notify("info", "PGA.Notifications.Applied");
   } catch (error) {
-    console.error(`${MODULE_ID} | Failed to update scene`, error);
-    notify("error", "PGA.Notifications.UpdateFailed");
+    console.error(`${MODULE_ID} | Failed to apply grid alignment`, error);
+    notify(
+      sceneUpdated ? "warn" : "error",
+      sceneUpdated ? "PGA.Notifications.CalibrationFailed" : "PGA.Notifications.UpdateFailed"
+    );
+  }
+}
+
+function normalizeTextureSource(source) {
+  if (typeof source !== "string" || !source.trim()) return null;
+  try {
+    return new URL(source, document.baseURI).href;
+  } catch (_error) {
+    return source.replace(/\\/g, "/");
   }
 }
 
 /**
- * Store a point as normalized coordinates within the rendered background mesh.
- * This survives changes to scene dimensions, background scale, and offsets.
+ * Find the rendered mesh for the currently viewed Level's background.
+ * In v14, Level textures are rendered through PrimaryCanvasGroup.levelTextures;
+ * primary.background is retained for the Scene-level background and is only a
+ * safe fallback when the active Level does not define its own background.
+ */
+function getActiveLevelBackgroundMesh() {
+  const level = canvas?.level;
+  const levelSource = level?.background?.src;
+  if (levelSource) {
+    const expectedSource = normalizeTextureSource(levelSource);
+    const levelMeshes = canvas?.primary?.levelTextures ?? [];
+    const matches = levelMeshes.filter((mesh) => {
+      const element = mesh?.sourceElement;
+      const renderedSource = element?.currentSrc || element?.src;
+      return renderedSource && normalizeTextureSource(renderedSource) === expectedSource;
+    });
+    if (matches.length) return matches[0];
+
+    // Some themes/configurations may render the Level texture through the
+    // primary background slot; accept it only when its source matches exactly.
+    const sceneMesh = canvas?.primary?.background;
+    const element = sceneMesh?.sourceElement;
+    const renderedSource = element?.currentSrc || element?.src;
+    if (renderedSource && normalizeTextureSource(renderedSource) === expectedSource) {
+      return sceneMesh;
+    }
+    return null;
+  }
+
+  // No Level-specific background is configured: use the Scene background.
+  return canvas?.primary?.background ?? null;
+}
+
+/**
+ * Store a point as normalized coordinates within the rendered active-Level
+ * background mesh. This survives Scene dimension and shiftX/shiftY changes.
  */
 function captureBackgroundCoordinate(point) {
-  const mesh = canvas?.primary?.background;
+  const mesh = getActiveLevelBackgroundMesh();
   if (mesh?.toLocal && mesh?.getLocalBounds && canvas?.stage) {
     try {
       const local = mesh.toLocal(new PIXI.Point(point.x, point.y), canvas.stage);
@@ -797,23 +852,21 @@ function captureBackgroundCoordinate(point) {
 
   const scene = canvas.scene;
   const dimensions = scene.dimensions ?? canvas.dimensions;
-  const background = scene._source.background ?? {};
-  const width = Number(scene.width ?? scene._source.width);
-  const height = Number(scene.height ?? scene._source.height);
+  const sceneData = scene.toObject();
+  const width = Number(sceneData.width);
+  const height = Number(sceneData.height);
   const sceneX = Number(dimensions.sceneX ?? dimensions.x ?? 0);
   const sceneY = Number(dimensions.sceneY ?? dimensions.y ?? 0);
-  const offsetX = Number(background.offsetX || 0);
-  const offsetY = Number(background.offsetY || 0);
   if (!(width > 0) || !(height > 0)) return null;
   return {
     mode: "scene",
-    u: (point.x - sceneX - offsetX) / width,
-    v: (point.y - sceneY - offsetY) / height
+    u: (point.x - sceneX) / width,
+    v: (point.y - sceneY) / height
   };
 }
 
 function backgroundCoordinateToWorld(coordinate) {
-  const mesh = canvas?.primary?.background;
+  const mesh = getActiveLevelBackgroundMesh();
   if (coordinate?.mode === "mesh" && mesh?.toGlobal && mesh?.getLocalBounds && canvas?.stage) {
     try {
       const bounds = mesh.getLocalBounds();
@@ -833,19 +886,19 @@ function backgroundCoordinateToWorld(coordinate) {
 
   const scene = canvas.scene;
   const dimensions = scene.dimensions ?? canvas.dimensions;
-  const background = scene._source.background ?? {};
-  const width = Number(scene.width ?? scene._source.width);
-  const height = Number(scene.height ?? scene._source.height);
+  const sceneData = scene.toObject();
+  const width = Number(sceneData.width);
+  const height = Number(sceneData.height);
   const sceneX = Number(dimensions.sceneX ?? dimensions.x ?? 0);
   const sceneY = Number(dimensions.sceneY ?? dimensions.y ?? 0);
   return {
-    x: sceneX + Number(background.offsetX || 0) + coordinate.u * width,
-    y: sceneY + Number(background.offsetY || 0) + coordinate.v * height
+    x: sceneX + coordinate.u * width,
+    y: sceneY + coordinate.v * height
   };
 }
 
 function getBackgroundWorldSpan() {
-  const mesh = canvas?.primary?.background;
+  const mesh = getActiveLevelBackgroundMesh();
   if (!mesh?.toGlobal || !mesh?.getLocalBounds || !canvas?.stage) return null;
   try {
     const bounds = mesh.getLocalBounds();
@@ -863,109 +916,97 @@ function getBackgroundWorldSpan() {
 }
 
 /**
- * Find Scene dimensions which are stable with zero padding and consist only of
- * complete cells for the selected grid implementation.
- */
-function wholeGridSceneDimensions(grid, desiredWidth, desiredHeight) {
-  const size = Math.max(Number(grid.size) || MIN_GRID_SIZE, MIN_GRID_SIZE);
-  if (grid.isSquare) {
-    return {
-      width: Math.max(size, Math.round(desiredWidth / size) * size),
-      height: Math.max(size, Math.round(desiredHeight / size) * size)
-    };
-  }
-
-  let width = Math.max(1, Math.round(desiredWidth));
-  let height = Math.max(1, Math.round(desiredHeight));
-  for (let iteration = 0; iteration < 8; iteration += 1) {
-    let dimensions;
-    try {
-      dimensions = grid.calculateDimensions(width, height, 0);
-    } catch (_error) {
-      break;
-    }
-    const nextWidth = Math.max(1, Math.round(Number(dimensions.width) || width));
-    const nextHeight = Math.max(1, Math.round(Number(dimensions.height) || height));
-    if (nextWidth === width && nextHeight === height) break;
-    width = nextWidth;
-    height = nextHeight;
-  }
-  return { width, height };
-}
-
-/**
  * Foundry may rebuild the active Canvas asynchronously after a Scene update.
- * Wait until the background mesh for this Scene is available before measuring.
+ * Wait until the background mesh for the same Scene and viewed Level is ready.
  */
-async function waitForSceneBackground(scene, frames = 30) {
+async function waitForSceneBackground(scene, levelId, frames = 120) {
   let readyFrames = 0;
   for (let frame = 0; frame < frames; frame += 1) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const ready = Boolean(
       canvas?.ready
       && canvas.scene?.id === scene.id
-      && canvas.primary?.background
+      && (!levelId || canvas.level?.id === levelId)
+      && getActiveLevelBackgroundMesh()
     );
     readyFrames = ready ? readyFrames + 1 : 0;
     // Require two consecutive rendered frames so a Scene update cannot be
-    // measured against the previous background mesh.
+    // measured against a Canvas which is still tearing down or initializing.
     if (readyFrames >= 2) return true;
   }
   return false;
 }
 
 /**
- * Calibrate against the background mesh which Foundry actually rendered. This
- * avoids assumptions about texture anchors and makes both selected image points
- * land on the requested 3x3 grid anchors after Scene rounding.
+ * Calibrate against the background mesh which Foundry actually rendered.
+ * Scene dimensions provide the persistent v14 background scale; shiftX/shiftY
+ * provide the persistent translation relative to the grid.
  */
 async function calibrateBackgroundToAnchors(
   scene,
+  levelId,
   firstImagePoint,
   secondImagePoint,
   targetDelta
 ) {
-  for (let iteration = 0; iteration < 6; iteration += 1) {
-    await waitForSceneBackground(scene);
-    const first = backgroundCoordinateToWorld(firstImagePoint);
-    const second = backgroundCoordinateToWorld(secondImagePoint);
-    if (!first || !second) return;
+  const ready = await waitForSceneBackground(scene, levelId);
+  if (!ready) throw new Error("Timed out waiting for the active Level background to render");
 
-    const actualDelta = {
-      x: second.x - first.x,
-      y: second.y - first.y
-    };
-    if (Math.abs(actualDelta.x) < 0.001 || Math.abs(actualDelta.y) < 0.001) return;
+  const first = backgroundCoordinateToWorld(firstImagePoint);
+  const second = backgroundCoordinateToWorld(secondImagePoint);
+  if (!first || !second) throw new Error("Could not measure the rendered background anchors");
 
-    const background = scene._source.background ?? {};
-    const scaleX = Number(background.scaleX ?? 1);
-    const scaleY = Number(background.scaleY ?? 1);
-    const scaleCorrectionX = targetDelta.x / actualDelta.x;
-    const scaleCorrectionY = targetDelta.y / actualDelta.y;
-    const needsScale = Math.abs(scaleCorrectionX - 1) > 0.00001
-      || Math.abs(scaleCorrectionY - 1) > 0.00001;
-
-    if (needsScale) {
-      await scene.update({
-        "background.scaleX": scaleX * scaleCorrectionX,
-        "background.scaleY": scaleY * scaleCorrectionY
-      });
-      continue;
-    }
-
-    const target = snapToGridVertex(scene.grid, first);
-    if (!target) return;
-    const correction = {
-      x: target.x - first.x,
-      y: target.y - first.y
-    };
-    if (Math.abs(correction.x) < 0.001 && Math.abs(correction.y) < 0.001) return;
-
-    await scene.update({
-      "background.offsetX": Number(background.offsetX || 0) + correction.x,
-      "background.offsetY": Number(background.offsetY || 0) + correction.y
-    });
+  const actualDelta = {
+    x: second.x - first.x,
+    y: second.y - first.y
+  };
+  if (Math.abs(actualDelta.x) < 0.001 || Math.abs(actualDelta.y) < 0.001) {
+    throw new Error("The rendered background anchors are too close to calibrate");
   }
+
+  // Scene width/height were set from the measured background span before the
+  // Scene update. Do not iterate further here: every additional dimension
+  // change can cause Foundry to reposition existing placeables again.
+  const scaleErrorX = Math.abs(actualDelta.x - targetDelta.x);
+  const scaleErrorY = Math.abs(actualDelta.y - targetDelta.y);
+  const scaleToleranceX = Math.max(0.5, Math.abs(targetDelta.x) * 0.0005);
+  const scaleToleranceY = Math.max(0.5, Math.abs(targetDelta.y) * 0.0005);
+  if (scaleErrorX > scaleToleranceX || scaleErrorY > scaleToleranceY) {
+    throw new Error(
+      `Background scale did not converge (X error ${scaleErrorX.toFixed(2)} px, Y error ${scaleErrorY.toFixed(2)} px)`
+    );
+  }
+
+  const target = snapToGridVertex(scene.grid, first);
+  if (!target) throw new Error("Could not find a grid vertex for the first anchor");
+
+  // Translation is persisted through Scene.shiftX/shiftY in v14. It does not
+  // require further resizing, so these small corrections do not trigger the
+  // core's scene-dimension placeable repositioning behavior.
+  for (let iteration = 0; iteration < 3; iteration += 1) {
+    const currentFirst = backgroundCoordinateToWorld(firstImagePoint);
+    if (!currentFirst) throw new Error("Could not re-measure the first background anchor");
+
+    const correction = {
+      x: target.x - currentFirst.x,
+      y: target.y - currentFirst.y
+    };
+    if (Math.abs(correction.x) < 0.25 && Math.abs(correction.y) < 0.25) return true;
+
+    const sceneData = scene.toObject();
+    await scene.update({
+      shiftX: Number(sceneData.shiftX || 0) + correction.x,
+      shiftY: Number(sceneData.shiftY || 0) + correction.y
+    });
+
+    const shifted = await waitForSceneBackground(scene, levelId);
+    if (!shifted) throw new Error("Timed out waiting for the shifted Level background to render");
+  }
+
+  const finalFirst = backgroundCoordinateToWorld(firstImagePoint);
+  if (!finalFirst) throw new Error("Could not verify the final background anchor");
+  return Math.abs(finalFirst.x - target.x) < 0.5
+    && Math.abs(finalFirst.y - target.y) < 0.5;
 }
 
 function snapToGridVertex(grid, point) {
