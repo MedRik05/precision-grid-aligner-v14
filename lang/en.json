@@ -21,12 +21,13 @@
   "PGA.Status.Major": "Measured major space",
   "PGA.Status.Native": "Foundry grid",
   "PGA.Status.Invalid": "The current measurement is invalid.",
-  "PGA.Warning.Placeables": "Grid, background dimensions, and background offset are adjusted. Tokens, walls, lights, drawings, and other placeables are not scaled with the background.",
+  "PGA.Warning.Placeables": "Scene dimensions will change. Foundry may reposition existing tokens, tiles, lights, walls, sounds, drawings, and other placeables; their geometry is not scaled by this module. Back up the scene and align the map before adding objects whenever possible.",
   "PGA.Notifications.GMOnly": "Only Game Masters can adjust the grid.",
-  "PGA.Notifications.NoScene": "No active canvas scene is available.",
+  "PGA.Notifications.NoScene": "No active Scene or viewed Level is available on the Canvas.",
   "PGA.Notifications.InvalidMeasurement": "Measurement must be greater than 0.",
   "PGA.Notifications.InvalidGridSize": "The calculated grid is invalid or smaller than 20 px.",
   "PGA.Notifications.GridConstructionFailed": "The selected grid could not be constructed.",
   "PGA.Notifications.Applied": "Grid alignment applied.",
-  "PGA.Notifications.UpdateFailed": "The scene could not be updated. See the browser console for details."
+  "PGA.Notifications.UpdateFailed": "The scene could not be updated. See the browser console for details.",
+  "PGA.Notifications.CalibrationFailed": "The grid was saved, but final background calibration did not complete. Check the scene before continuing."
 }

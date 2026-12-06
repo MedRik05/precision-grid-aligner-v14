@@ -21,12 +21,13 @@
   "PGA.Status.Major": "Gemessenes Hauptfeld",
   "PGA.Status.Native": "Foundry-Grid",
   "PGA.Status.Invalid": "Die aktuelle Messung ist ungültig.",
-  "PGA.Warning.Placeables": "Grid, Hintergrundgröße und Hintergrundversatz werden angepasst. Tokens, Wände, Lichter, Zeichnungen und andere Placeables werden nicht mitskaliert.",
+  "PGA.Warning.Placeables": "Die Szenendimensionen werden geändert. Foundry kann vorhandene Tokens, Tiles, Lichter, Wände, Geräusche, Zeichnungen und andere Objekte neu positionieren; ihre Geometrie wird von diesem Modul nicht mitskaliert. Sichere die Szene vorher und richte die Karte möglichst aus, bevor du Objekte platzierst.",
   "PGA.Notifications.GMOnly": "Nur Spielleitungen können das Grid anpassen.",
-  "PGA.Notifications.NoScene": "Es ist keine aktive Canvas-Szene verfügbar.",
+  "PGA.Notifications.NoScene": "Auf dem Canvas ist keine aktive Szene oder angezeigte Ebene verfügbar.",
   "PGA.Notifications.InvalidMeasurement": "Die Messdistanz muss größer als 0 sein.",
   "PGA.Notifications.InvalidGridSize": "Das berechnete Grid ist ungültig oder kleiner als 20 px.",
   "PGA.Notifications.GridConstructionFailed": "Das gewählte Grid konnte nicht erzeugt werden.",
   "PGA.Notifications.Applied": "Grid-Ausrichtung wurde übernommen.",
-  "PGA.Notifications.UpdateFailed": "Die Szene konnte nicht aktualisiert werden. Details stehen in der Browser-Konsole."
+  "PGA.Notifications.UpdateFailed": "Die Szene konnte nicht aktualisiert werden. Details stehen in der Browser-Konsole.",
+  "PGA.Notifications.CalibrationFailed": "Das Raster wurde gespeichert, aber die abschließende Hintergrundkalibrierung wurde nicht abgeschlossen. Bitte überprüfe die Szene."
 }
