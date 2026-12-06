@@ -212,13 +212,24 @@
   width: 92px;
 }
 
-.pga-panel input[type="number"] {
+.pga-panel input[type="number"],
+.pga-panel select {
+  min-width: 92px;
   height: 31px;
   padding: 4px 7px;
   color: var(--pga-text);
   background: rgba(0, 0, 0, 0.27);
   border: 1px solid var(--pga-border);
   border-radius: 4px;
+}
+
+.pga-panel select {
+  cursor: pointer;
+}
+
+.pga-panel select option {
+  color: var(--pga-text);
+  background: #181a1f;
 }
 
 .pga-slider-group {
