@@ -1,257 +1,78 @@
-# Precision Grid Aligner for Foundry VTT v13
+# Precision Grid Aligner — Foundry VTT v14
 
-Precision Grid Aligner is a lightweight Foundry VTT v13 module for accurately aligning a scene grid with an existing battlemap.
+Самостоятельно поддерживаемая версия Precision Grid Aligner для Foundry Virtual Tabletop v14. Основана на исходном проекте [zooza121/precision-grid-aligner](https://github.com/zooza121/precision-grid-aligner).
 
-It provides two draggable green three-quarter-circle markers that define the diagonal corners of an exact 3×3 grid area. The transparent quarter of each marker points inward toward the measured grid.
+- Версия пакета: `2.0.0`
+- ID модуля: `precision-grid-aligner`
+- Минимальная версия Foundry: `14`
+- Лицензия: MIT; оригинальный файл `LICENSE` сохранён.
 
-## Demo
+## Возможности
 
-![Precision Grid Aligner Demo](assets/GridAlignment.gif)
+Модуль помогает совместить сетку Foundry с уже существующей картой по двум перетаскиваемым маркерам, задающим диагональ области 3×3 клетки. Поддерживаются квадратная сетка, горизонтальные и вертикальные гексы, расстояние клетки в футах, деление больших клеток на 5-футовые, точная настройка по X/Y, русская/английская/немецкая локализация, запуск из панели инструментов сцены и сочетанием `Shift+G`.
 
-## Features
+Изменения применяются только после нажатия «Применить». Выравнивание доступно Мастеру игры.
 
-- Two independently draggable green three-quarter-circle markers
-- Exact 3×3 grid measurement between the two markers
-- Square grids
-- Horizontal hex grids with flat top and bottom edges
-- Vertical hex grids with pointed top and bottom edges
-- Configurable measurement distance per grid space in feet
-- Optional subdivision into 5-foot squares for distances such as 10, 15, or 20 feet
-- Independent width and height calculation for distorted map grids
-- Fine horizontal and vertical adjustment from −10 to +10 pixels
-- Precision sliders move the complete alignment overlay, including:
-  - both green markers
-  - the 3×3 preview grid
-  - the connecting measurement guide
-- Separate reset button for each precision slider
-- English and German interface
-- Dedicated tool in Foundry’s left-side scene controls
-- Keyboard shortcut: **Shift+G**
-- Scene changes are only applied after clicking **Apply**
+## Что изменено для Foundry v14
 
-## Installation
+В v14 фоновые изображения принадлежат документам `Level`, а не полю `Scene.background`, использовавшемуся в старых версиях. Размеры холста и смещение фонового изображения относительно сетки задаются поддерживаемыми полями сцены `width`, `height`, `shiftX` и `shiftY`. Поэтому порт больше не пытается записывать устаревшие поля `Scene.background.scaleX`, `scaleY` или `offsetX/offsetY`.
 
-### Installation through Foundry VTT
+Измерение выполняется по фону текущего отображаемого уровня (`canvas.level`): модуль ищет соответствующую отрисованную текстуру среди `canvas.primary.levelTextures`, сверяя её источник с `canvas.level.background.src`. Если у уровня нет собственного фонового изображения, используется фон сцены. При этом размеры и сетка принадлежат всей сцене, а не отдельному уровню: в сценах с несколькими уровнями изменение размеров сцены может повлиять и на другие уровни. После применения проверьте каждый уровень с отдельным фоновым изображением.
 
-1. Open the Foundry VTT setup screen.
-2. Select **Add-on Modules**.
-3. Click **Install Module**.
-4. Paste the module manifest URL into the **Manifest URL** field:
+## Установка в Foundry
+
+После публикации первого GitHub Release откройте Setup → **Add-on Modules** → **Install Module**. В поле **Manifest URL** вставьте:
 
 ```text
-https://github.com/zooza121/precision-grid-aligner/releases/latest/download/module.json
+https://github.com/ВАШ_GITHUB/ВАШ_РЕПОЗИТОРИЙ/releases/latest/download/module.json
 ```
 
-5. Click **Install**.
-6. Enable the module under **Manage Modules** inside your world.
+Замените `ВАШ_GITHUB` и `ВАШ_РЕПОЗИТОРИЙ` на владельца и имя репозитория. Нажмите Install, затем включите модуль в мире через **Manage Modules**.
 
-### Manual installation
+Ссылка `/releases/latest/download/module.json` постоянная. При выпуске новых релизов Foundry сможет получать обновлённый манифест по этому же адресу.
 
-1. Download the latest release archive.
-2. Extract the `precision-grid-aligner` folder into:
+### Ручная установка
 
-```text
-FoundryVTT/Data/modules/
-```
+Можно скачать `module.zip` из GitHub Release и распаковать содержимое в папку `Data/modules/precision-grid-aligner/`. Файл `module.json` должен находиться непосредственно в этой папке, а не во вложенной папке архива. После распаковки перезапустите Foundry или обновите список модулей.
 
-3. Restart Foundry VTT.
-4. Enable the module under **Manage Modules**.
+## Публикация на GitHub
 
-## Usage
+В репозитории есть GitHub Actions workflow `.github/workflows/release.yml`. Он автоматически создаёт установочный архив и release-манифест при отправке тега вида `v2.0.0`.
 
-1. Open a scene as a Game Master.
-2. Select Precision Grid Aligner from the left-side scene controls or press **Shift+G**.
-3. Select the required grid type:
-   - Square
-   - Horizontal Hex
-   - Vertical Hex
-4. Drag the first green marker onto one corner of a visible map grid space.
-5. Drag the second marker onto the corresponding diagonal corner exactly three grid spaces away.
-6. Enter the measurement distance of one visible map space in feet.
-7. For square grids measuring 10, 15, 20 feet, or another multiple of 5, optionally enable **Split into 5-ft Squares**.
-8. Use the horizontal and vertical precision sliders to move the entire measurement overlay in small increments.
-9. Use the reset button beside either slider to return that axis to `0`.
-10. Click **Apply** to update the scene.
+1. Загрузите содержимое этого проекта в корень своего GitHub-репозитория. Важно сохранить скрытую папку `.github` вместе с workflow.
+2. Проверьте версию в `module.json` — сейчас это `2.0.0`.
+3. Отправьте тег `v2.0.0` в GitHub или создайте Release с этим тегом через интерфейс GitHub.
+4. Откройте вкладку **Actions** и дождитесь успешной сборки.
+5. В **Releases** должны появиться два прикреплённых файла: `module.json` и `module.zip`.
+6. Передайте пользователям постоянную manifest-ссылку из раздела установки.
 
-The preview always displays exactly three rows and three columns between the two markers. No additional preview cells are drawn outside the measured area.
+Workflow проверяет совпадение версии тега и поля `version` в `module.json`. При несовпадении публикация останавливается.
 
-## Scene Adjustments
+### Выпуск обновления
 
-When the alignment is applied, the module:
+1. Измените `version` в `module.json`, например на `2.0.1`.
+2. Добавьте запись в `CHANGELOG.md`.
+3. Отправьте изменения в GitHub.
+4. Создайте и отправьте новый тег `v2.0.1`.
+5. Дождитесь успешного выполнения workflow. Manifest URL останется тем же.
 
-- sets the scene padding to `0`
-- calculates an appropriate Foundry grid size
-- configures the selected square or hex grid type
-- adjusts the scene background scale independently on the horizontal and vertical axes
-- applies the calculated background offset
-- normalizes the scene dimensions to complete grid spaces
+## Fork или отдельный репозиторий
 
-This allows map grids with slightly different horizontal and vertical spacing to be mapped onto a regular Foundry grid.
+Для этой версии рекомендуется **Fork** исходного проекта: он сохраняет связь с оригиналом и историю происхождения кода, но позволяет выпускать собственные релизы. В форке используйте собственные GitHub Releases и собственную manifest-ссылку.
 
-The two green markers and the 3×3 preview are temporary alignment tools. The scene is not modified until **Apply** is selected.
+Можно создать отдельный репозиторий и загрузить туда эти файлы. Лицензия MIT это разрешает при сохранении исходного уведомления и файла `LICENSE`. Однако ID модуля оставлен `precision-grid-aligner`, чтобы порт оставался заменой исходного модуля и использовал тот же набор module flags. Не устанавливайте оригинал и этот порт одновременно: у них одинаковый ID.
 
-## Limitations
+## Ограничения и осторожность
 
-Existing scene objects are not automatically rescaled or repositioned, including:
+- В v14 фон хранится на текущем `Level`, но сетка и размеры сцены общие для всех уровней. Если у разных уровней разные фоновые изображения или пропорции, после калибровки проверьте их отдельно.
+- Изменение `Scene.width` и `Scene.height` может вызвать автоматическое перемещение существующих объектов самой Foundry. Модуль не масштабирует геометрию токенов, стен, освещения, тайлов, рисунков и других объектов. Перед применением сделайте копию сцены; лучше выравнивать карту до размещения объектов.
+- Алгоритм исправляет масштаб и смещение по X/Y, но не устраняет перспективные искажения или карты с меняющимся шагом сетки.
+- После применения проверьте сцену, особенно если в ней уже есть стены, свет, тайлы или несколько уровней.
 
-- tokens
-- walls
-- lights
-- sounds
-- drawings
-- tiles
-- templates
-- other placeable objects
+## Проверка
 
-For best results, align the map before creating walls, tokens, lights, and other scene content.
+В этой поставке выполнены статические проверки JavaScript, JSON, локализаций, структуры пакета и ZIP. Код сверялся с публичной документацией API Foundry v14. У меня нет запущенного экземпляра Foundry v14 в этой среде, поэтому фактический runtime-тест не выполнялся. Перед публикацией и особенно перед использованием в действующем мире протестируйте квадратную сетку, оба типа гексов, смещение фона, повторное открытие сцены и все уровни на копии сцены.
 
-The module can correct uniform horizontal and vertical distortion. It cannot fully correct perspective distortion or maps whose grid spacing changes across different parts of the image.
+## Происхождение и лицензия
 
-## Technical Information
-
-- Target platform: Foundry Virtual Tabletop v13
-- No module dependencies
-- Grid preview implemented as a DOM and SVG canvas overlay
-- Supports square, horizontal hex, and vertical hex scenes
-- Scene data is only updated after explicit confirmation
-- Game Master permissions are required to modify the scene
-
-## Inspiration
-
-The interaction concept is inspired by the Super Mega Wizard from AboveVTT.
-
-This module was implemented independently for the Foundry VTT v13 API and does not copy AboveVTT source code.
-
-## License
-
-Released under the MIT License. See `LICENSE` for details.
-
----
-
-# Precision Grid Aligner für Foundry VTT v13
-
-Precision Grid Aligner ist ein kleines Foundry-VTT-v13-Modul zur präzisen Ausrichtung des Szenenrasters an einem bereits vorhandenen Battlemap-Grid.
-
-Dafür stehen zwei verschiebbare grüne Dreiviertelkreis-Marker zur Verfügung. Sie markieren die diagonalen Ecken eines exakt 3×3 Felder großen Messbereichs. Das transparente Viertel jedes Markers zeigt dabei nach innen in Richtung des gemessenen Rasters.
-
-## Demo
-
-![Precision Grid Aligner Demo](assets/GridAlignment.gif)
-
-## Funktionen
-
-- Zwei unabhängig verschiebbare grüne Dreiviertelkreis-Marker
-- Exakte 3×3-Messung zwischen den beiden Markern
-- Quadratische Grids
-- Horizontale Hex-Grids mit flacher Ober- und Unterkante
-- Vertikale Hex-Grids mit Spitze oben und unten
-- Einstellbare Messdistanz je Feld in Fuß
-- Optionale Unterteilung in 5-ft-Felder bei Entfernungen wie 10, 15 oder 20 Fuß
-- Unabhängige Berechnung von Rasterbreite und Rasterhöhe bei verzerrten Karten
-- Sehr feine horizontale und vertikale Korrektur von −10 bis +10 Pixeln
-- Die Präzisionsregler verschieben die gesamte Messhilfe:
-  - beide grünen Marker
-  - das 3×3-Vorschauraster
-  - die Verbindungslinie
-- Separater Reset-Button für jeden Präzisionsregler
-- Deutsche und englische Benutzeroberfläche
-- Eigener Eintrag in der linken Foundry-Werkzeugleiste
-- Tastenkürzel: **Umschalt+G**
-- Die Szene wird erst nach einem Klick auf **Übernehmen** verändert
-
-## Installation
-
-### Installation über Foundry VTT
-
-1. Den Setup-Bildschirm von Foundry VTT öffnen.
-2. **Add-on Modules** auswählen.
-3. Auf **Install Module** klicken.
-4. Die Manifest-URL in das Feld **Manifest URL** einfügen:
-
-```text
-https://github.com/zooza121/precision-grid-aligner/releases/latest/download/module.json
-```
-
-5. Auf **Install** klicken.
-6. Das Modul innerhalb der Welt unter **Module verwalten** aktivieren.
-
-### Manuelle Installation
-
-1. Das aktuelle Release-Archiv herunterladen.
-2. Den Ordner `precision-grid-aligner` nach folgendem Verzeichnis entpacken:
-
-```text
-FoundryVTT/Data/modules/
-```
-
-3. Foundry VTT neu starten.
-4. Das Modul unter **Module verwalten** aktivieren.
-
-## Bedienung
-
-1. Als Spielleitung eine Szene öffnen.
-2. Precision Grid Aligner in der linken Werkzeugleiste auswählen oder **Umschalt+G** drücken.
-3. Den gewünschten Gridtyp auswählen:
-   - Square
-   - Horizontal Hex
-   - Vertical Hex
-4. Den ersten grünen Marker auf eine Ecke eines sichtbaren Kartenfeldes setzen.
-5. Den zweiten Marker auf die entsprechende diagonale Ecke exakt drei Felder entfernt setzen.
-6. Die Messdistanz eines sichtbaren Kartenfeldes in Fuß angeben.
-7. Bei einem quadratischen Grid mit 10, 15, 20 Fuß oder einem anderen Vielfachen von 5 optional **In 5-ft-Felder unterteilen** aktivieren.
-8. Mit den horizontalen und vertikalen Präzisionsreglern die gesamte Messhilfe in kleinen Schritten verschieben.
-9. Mit dem Reset-Button neben einem Regler die jeweilige Achse wieder auf `0` setzen.
-10. Auf **Übernehmen** klicken, um die Szene zu aktualisieren.
-
-Die Vorschau zeigt zwischen den beiden Markern immer exakt drei Reihen und drei Spalten. Außerhalb des Messbereichs werden keine zusätzlichen Vorschauzellen dargestellt.
-
-## Änderungen an der Szene
-
-Beim Übernehmen der Ausrichtung führt das Modul folgende Änderungen durch:
-
-- Das Szenen-Padding wird auf `0` gesetzt.
-- Eine passende Foundry-Gridgröße wird berechnet.
-- Der ausgewählte Square- oder Hex-Gridtyp wird konfiguriert.
-- Das Hintergrundbild wird horizontal und vertikal getrennt skaliert.
-- Der berechnete Hintergrundversatz wird angewendet.
-- Szenenbreite und Szenenhöhe werden auf vollständige Gridfelder normalisiert.
-
-Dadurch können Kartenraster, deren sichtbare Felder horizontal und vertikal leicht unterschiedliche Größen besitzen, auf ein regelmäßiges Foundry-Grid abgebildet werden.
-
-Die beiden grünen Marker und das 3×3-Raster dienen nur als temporäre Messhilfe. Vor dem Klick auf **Übernehmen** wird die Szene nicht verändert.
-
-## Einschränkungen
-
-Bereits vorhandene Szenenelemente werden nicht automatisch skaliert oder neu positioniert. Dazu gehören unter anderem:
-
-- Tokens
-- Wände
-- Lichter
-- Sounds
-- Zeichnungen
-- Tiles
-- Schablonen
-- andere platzierbare Objekte
-
-Die Karte sollte deshalb möglichst ausgerichtet werden, bevor Wände, Tokens, Lichter und weitere Szeneninhalte erstellt werden.
-
-Das Modul kann eine gleichmäßige horizontale und vertikale Verzerrung korrigieren. Perspektivische Verzerrungen oder Karten, deren Rasterabstände sich innerhalb des Bildes verändern, können nicht vollständig ausgeglichen werden.
-
-## Technische Hinweise
-
-- Zielplattform: Foundry Virtual Tabletop v13
-- Keine Modulabhängigkeiten
-- Grid-Vorschau als DOM- und SVG-Overlay auf dem Canvas
-- Unterstützung für Square, Horizontal Hex und Vertical Hex
-- Szenendaten werden erst nach ausdrücklicher Bestätigung aktualisiert
-- Zum Ändern der Szene werden Spielleitungsrechte benötigt
-
-## Inspiration
-
-Das Bedienkonzept ist vom Super Mega Wizard aus AboveVTT inspiriert.
-
-Die Implementierung wurde eigenständig für die Foundry-VTT-v13-API entwickelt und kopiert keinen AboveVTT-Quellcode.
-
-## Lizenz
-
-Veröffentlicht unter der MIT License. Weitere Informationen befinden sich in `LICENSE`.
+Исходный проект: [zooza121/precision-grid-aligner](https://github.com/zooza121/precision-grid-aligner). Лицензия MIT; см. [`LICENSE`](LICENSE).
