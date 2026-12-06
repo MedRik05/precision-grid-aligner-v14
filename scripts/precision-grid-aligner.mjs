@@ -3,6 +3,9 @@ const ROOT_ID = `${MODULE_ID}-overlay`;
 const PANEL_ID = `${MODULE_ID}-panel`;
 const REFERENCE_SIZE = 100;
 const MIN_GRID_SIZE = 20;
+const DEFAULT_CALIBRATION_CELLS = 3;
+const MIN_CALIBRATION_CELLS = 2;
+const MAX_CALIBRATION_CELLS = 20;
 
 const state = {
   open: false,
@@ -13,6 +16,7 @@ const state = {
   activePointer: null,
   anchors: [null, null],
   kind: "square",
+  calibrationCells: DEFAULT_CALIBRATION_CELLS,
   measurement: 5,
   split: false,
   fineX: 0,
@@ -118,10 +122,16 @@ function initializeStateFromScene() {
   const scene = canvas.scene;
   const grid = scene.grid;
   const savedKind = scene.getFlag(MODULE_ID, "gridKind");
+  const savedCalibrationCells = Number(scene.getFlag(MODULE_ID, "calibrationCells"));
   const savedMeasurement = Number(scene.getFlag(MODULE_ID, "majorMeasurement"));
   const savedSplit = Boolean(scene.getFlag(MODULE_ID, "splitIntoFive"));
 
   state.kind = savedKind || kindFromGrid(grid);
+  state.calibrationCells = Number.isInteger(savedCalibrationCells)
+      && savedCalibrationCells >= MIN_CALIBRATION_CELLS
+      && savedCalibrationCells <= MAX_CALIBRATION_CELLS
+    ? savedCalibrationCells
+    : DEFAULT_CALIBRATION_CELLS;
   state.measurement = Number.isFinite(savedMeasurement) && savedMeasurement > 0
     ? savedMeasurement
     : Math.max(Number(grid.distance) || 5, 1);
@@ -198,11 +208,14 @@ function getCenter(grid, i, j) {
   }
 }
 
-function referenceDelta(kind, size) {
+function referenceDelta(kind, size, cells = state.calibrationCells) {
+  const count = Number.isInteger(cells)
+    ? Math.min(MAX_CALIBRATION_CELLS, Math.max(MIN_CALIBRATION_CELLS, cells))
+    : DEFAULT_CALIBRATION_CELLS;
   const grid = createGrid(kind, size);
   if (grid) {
     const a = getCenter(grid, 0, 0);
-    const b = getCenter(grid, 3, 3);
+    const b = getCenter(grid, count, count);
     if (a && b) {
       return {
         x: Math.abs(b.x - a.x),
@@ -213,12 +226,12 @@ function referenceDelta(kind, size) {
 
   // Foundry v12+ defines hex size as the short diagonal.
   if (kind === "hex-horizontal") {
-    return { x: size * 3 * Math.sqrt(3) / 2, y: size * 3.5 };
+    return { x: size * count * Math.sqrt(3) / 2, y: size * (count + 0.5) };
   }
   if (kind === "hex-vertical") {
-    return { x: size * 3.5, y: size * 3 * Math.sqrt(3) / 2 };
+    return { x: size * (count + 0.5), y: size * count * Math.sqrt(3) / 2 };
   }
-  return { x: size * 3, y: size * 3 };
+  return { x: size * count, y: size * count };
 }
 
 function calculateMajorGeometry(kind = state.kind, anchors = state.anchors) {
@@ -361,6 +374,19 @@ function createPanel() {
       </fieldset>
 
       <div class="pga-form-row">
+        <label for="pga-calibration-cells">${t("PGA.CalibrationCells.Label")}</label>
+        <select id="pga-calibration-cells" aria-label="${t("PGA.CalibrationCells.Label")}">
+          ${Array.from(
+            { length: MAX_CALIBRATION_CELLS - MIN_CALIBRATION_CELLS + 1 },
+            (_value, index) => {
+              const count = index + MIN_CALIBRATION_CELLS;
+              return `<option value="${count}">${count} × ${count}</option>`;
+            }
+          ).join("")}
+        </select>
+      </div>
+
+      <div class="pga-form-row">
         <label for="pga-measurement">${t("PGA.Measurement.Label")}</label>
         <div class="pga-number-with-unit">
           <input id="pga-measurement" type="number" min="0.1" step="0.1" value="${state.measurement}">
@@ -400,6 +426,20 @@ function createPanel() {
       updatePanelState();
       refreshOverlay();
     });
+  });
+
+  const calibrationCells = panel.querySelector("#pga-calibration-cells");
+  calibrationCells.value = String(state.calibrationCells);
+  calibrationCells.addEventListener("change", () => {
+    const selected = Number(calibrationCells.value);
+    if (!Number.isInteger(selected)
+      || selected < MIN_CALIBRATION_CELLS
+      || selected > MAX_CALIBRATION_CELLS) {
+      calibrationCells.value = String(state.calibrationCells);
+      return;
+    }
+    state.calibrationCells = selected;
+    refreshOverlay();
   });
 
   const measurement = panel.querySelector("#pga-measurement");
@@ -496,6 +536,7 @@ function updateStatus() {
     ? `${native.toFixed(2)} px / 5 ft`
     : `${native.toFixed(2)} px / ${state.measurement || 0} ft`;
   status.innerHTML = `
+    <span>${t("PGA.Status.CalibrationArea")}: <strong>${state.calibrationCells} × ${state.calibrationCells}</strong></span>
     <span>${t("PGA.Status.Major")}: <strong>${majorLabel}</strong></span>
     <span>${t("PGA.Status.Native")}: <strong>${nativeLabel}</strong></span>
   `;
@@ -608,8 +649,8 @@ function drawGridCells(grid, transform) {
   }, shape[0]);
 
   let count = 0;
-  for (let i = 0; i < 3; i += 1) {
-    for (let j = 0; j < 3; j += 1) {
+  for (let i = 0; i < state.calibrationCells; i += 1) {
+    for (let j = 0; j < state.calibrationCells; j += 1) {
       const center = getCenter(grid, i, j);
       if (!center) continue;
       const worldPoints = shape.map((point) => {
@@ -637,8 +678,8 @@ function appendPolygon(worldPoints) {
 }
 
 function drawFallbackPreview(origin, endpoint) {
-  for (let index = 0; index <= 3; index += 1) {
-    const ratio = index / 3;
+  for (let index = 0; index <= state.calibrationCells; index += 1) {
+    const ratio = index / state.calibrationCells;
     const x = origin.x + (endpoint.x - origin.x) * ratio;
     const y = origin.y + (endpoint.y - origin.y) * ratio;
     appendLine(
@@ -755,6 +796,7 @@ async function applyAlignment() {
     "grid.distance": finalDistance,
     "grid.units": "ft",
     [`flags.${MODULE_ID}.gridKind`]: state.kind,
+    [`flags.${MODULE_ID}.calibrationCells`]: state.calibrationCells,
     [`flags.${MODULE_ID}.majorMeasurement`]: measurement,
     [`flags.${MODULE_ID}.splitIntoFive`]: Boolean(state.split)
   };
