@@ -1,8 +1,8 @@
 {
   "id": "precision-grid-aligner",
   "title": "Precision Grid Aligner",
-  "description": "A precision grid-alignment wizard for Foundry Virtual Tabletop v14 with draggable 3×3 anchors, square and hex grids, measurement settings, 5-ft subdivision, and fine X/Y adjustment.",
-  "version": "2.0.0",
+  "description": "A precision grid-alignment wizard for Foundry Virtual Tabletop v14 with a configurable 2–20 cell calibration area, square and hex grids, measurement settings, 5-ft subdivision, and fine X/Y adjustment.",
+  "version": "2.1.0",
   "compatibility": {
     "minimum": "14"
   },

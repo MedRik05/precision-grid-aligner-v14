@@ -1,6 +1,14 @@
 # Changelog
 
-# Changelog
+## 2.1.0 — Configurable calibration area
+
+- Added a calibration-area selector with sizes from 2×2 through 20×20 cells.
+- Kept 3×3 as the default for existing scenes and users.
+- Persisted the selected calibration area per Scene using module flags.
+- Updated grid geometry calculations for square, horizontal hex, and vertical hex grids to use the selected cell count.
+- Updated the live preview to draw the selected number of cells instead of a fixed 3×3 area.
+- Updated Russian, English, and German UI text.
+- Updated documentation for the configurable calibration area.
 
 ## 2.0.0 — Foundry VTT v14 port
 
